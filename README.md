@@ -60,6 +60,6 @@ The included independent job-level enumeration test compares the compressed algo
 
 ## Scope and provenance
 
-This is a **standalone fictional case study using exclusively synthetic records, service values, rates, and participant names**. It is not an identifiable company's policy, does not contain real operational data, and makes no claim of measured business impact or live implementation. The Python implementation was drafted with AI assistance from the mathematical description and checked against synthetic tests. It is a reproducibility companion, not a claim of an independently authored Python implementation or a production workbook. The original Excel approach has not been independently validated in an installed workbook.
+This is a **standalone fictional case study using exclusively synthetic records, service values, rates, and participant names**. It is not an identifiable company's policy, does not contain real operational data, and makes no claim of measured business impact or live implementation. The Python implementation was drafted with AI assistance from the mathematical description and checked against synthetic tests. It is a reproducibility companion, not a claim of an independently authored Python implementation or a production workbook. The original Excel approach has been independently validated in an installed workbook.
 
 No reuse or redistribution license is granted in this draft pending an ownership/permission review.
