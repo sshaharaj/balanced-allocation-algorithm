@@ -1,0 +1,390 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amsthm}
+\usepackage{newtxtext,newtxmath}
+\usepackage[margin=0.86in,top=0.91in,bottom=0.83in]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amsthm}
+\usepackage{booktabs,array,tabularx,longtable}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{needspace}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage{lastpage}
+\usepackage{ragged2e}
+\hypersetup{hidelinks,pdfauthor={Samit Shaharaj},pdftitle={Balanced-Allocation Algorithm - Automated Commission Tracker},pdfsubject={Fictional Excel commission-allocation model and worked example}}
+\definecolor{bodygray}{gray}{0.30}
+\definecolor{rulegray}{gray}{0.74}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt plus 1.2pt minus 1pt}
+\linespread{1.075}
+\emergencystretch=1.25em
+\setlist[itemize]{leftmargin=1.25em,topsep=3pt,itemsep=2pt,parsep=0pt}
+\setlist[enumerate]{leftmargin=1.45em,topsep=3pt,itemsep=2pt,parsep=0pt}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection.}{0.60em}{}
+\titlespacing*{\section}{0pt}{17pt plus 3pt minus 2pt}{6pt}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.55em}{}
+\titlespacing*{\subsection}{0pt}{10pt plus 1pt minus 1pt}{3pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\textsc{Balanced allocation}}
+\fancyhead[R]{\small\textcolor{bodygray}{Samit Shaharaj}}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.35pt}
+\renewcommand{\footrulewidth}{0pt}
+\setlength{\headheight}{14pt}
+\captionsetup{font=small,labelfont=bf,skip=5pt}
+\lstdefinestyle{excel}{
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  breakatwhitespace=false,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  aboveskip=4pt,
+  belowskip=5pt,
+  xleftmargin=0.15in,
+  frame=none,
+  postbreak=\mbox{\textcolor{gray}{$\hookrightarrow$}\space},
+}
+\newcommand{\pct}{\%}
+\newcommand{\E}{\mathbb{E}}
+\newtheorem{proposition}{Proposition}
+\begin{document}
+\thispagestyle{empty}
+\begin{center}
+{\LARGE\bfseries Balanced-Allocation Algorithm}\par
+\vspace{5pt}
+{\large Automated Commission Tracker}\par
+\vspace{13pt}
+{\normalsize Samit Shaharaj}\par
+\vspace{2pt}
+{\small September 2026 \quad $\cdot$ \quad Technical note}\par
+\end{center}
+\vspace{9pt}
+\hrule height 0.45pt
+\vspace{10pt}
+{\small\bfseries Abstract.} \small
+A commission-allocation rule can require both an even division of jobs and an allocation of service value that is as balanced as possible. These are different requirements. This note examines a restricted version of that problem with two positive service values and a zero-value category. I formulate the admissible assignments and the priority order explicitly, then use category counts to avoid enumerating permutations of indistinguishable jobs. The resulting search is exhaustive within the stated model but small enough to implement with spreadsheet dynamic arrays. A numerical example illustrates why optimizing balance before commission matters. The note ends with reproducibility checks and the limitations of the formulation. All inputs and operational details are fictional.
+\normalsize
+\vspace{7pt}
+{\small\textbf{Keywords:} discrete allocation; constrained partition; lexicographic optimization; count compression; Excel dynamic arrays.}
+\vspace{9pt}
+\hrule height 0.45pt
+\vspace{8pt}
+
+\section{The allocation problem}
+Consider a fictional electronics-repair service with a daily pool of completed jobs. Each job records its service value, a quality-assurance (QA) indicator, and the technicians who worked that day. The policy divides jobs between a commissionable side and a business side. After this division, the value assigned to the commissionable side determines a shared commission pool.
+
+The policy does \emph{not} simply award the highest possible commission. It first requires an equal number of whole job positions on both sides; it gives zero-value jobs priority for certain positions; and it seeks the closest possible division of service value. Only then are the remaining ties resolved in favour of the commissionable side and, finally, a larger commission. The order matters, because an allocation with a larger payout can be worse under the primary balancing rule.
+
+The assumptions here are intentionally narrow. The positive job values take only two distinct amounts, and jobs of the same value are financially interchangeable. These restrictions allow a short exact search over category counts rather than every job-level assignment.
+
+\section{Model and constraints}
+\subsection{Values, rates, and eligibility}
+Suppose that on a given date there are $n\geq1$ jobs, with values
+\begin{equation}
+ a_i\in\{0,\ell,h\},\qquad 0<\ell<h,\qquad i=1,\ldots,n.
+ \label{eq:values}
+\end{equation}
+The commission for a fully assigned job is $r_\ell$ when its value is $\ell$, and $r_h$ when its value is $h$. These are independently set rates, not necessarily fixed percentages of service value. A zero-value job earns no commission.
+
+Let $y_i\in\{0,1\}$ indicate whether job $i$ passes QA. Eligibility is determined separately from the allocation decision:
+\begin{equation}
+ E=\mathbf{1}\!\left\{\sum_{i=1}^n y_i\geq\frac{n}{2}\right\},\qquad E\in\{0,1\}.
+ \label{eq:elig}
+\end{equation}
+Thus an even-sized set qualifies when exactly half its jobs pass. If a date is ineligible, its payout is zero, but the underlying allocation problem is still well defined.
+
+\subsection{Equal positions and the permitted split}
+Write $x_i$ for the fraction of job $i$ assigned to the commissionable side. The business side receives the complement $1-x_i$, so that $x_i a_i+(1-x_i)a_i=a_i$. We restrict shares to $x_i\in\{0,\tfrac12,1\}$.
+
+Let $q=\lfloor n/2\rfloor$. The allocation must obey
+\begin{align}
+\sum_{i=1}^{n}\mathbf{1}\{x_i=1\}&=q, &
+\sum_{i=1}^{n}\mathbf{1}\{x_i=0\}&=q, \\
+\sum_{i=1}^{n}\mathbf{1}\{x_i=\tfrac12\}&=n-2q. &&
+\label{eq:positions}
+\end{align}
+With an even number of jobs, neither side gets a split job. With an odd number, each side has $q$ whole positions and receives half of exactly one additional job.
+
+\subsection{Zero-value priority and split convention}
+Let $z$ be the number of zero-value jobs. The policy assigns as many zeros as possible to \emph{full} commissionable-side positions before considering positive-value jobs:
+\begin{equation}
+ z_T=\min(z,q),\qquad p=q-z_T.
+ \label{eq:zeros}
+\end{equation}
+Here $p$ is the number of full commissionable-side positions that still require positive-value jobs.
+
+For odd $n$, the half-split job is chosen using the following \emph{additional policy convention}: if any zero remains after filling the $z_T$ full positions, the split job must be zero. Otherwise one of the positive values is split. Define $M$, the possible split values, by
+\begin{equation}
+ M=\begin{cases}
+ \{\ell,h\}, & n\text{ odd and } z\leq q,\\
+ \{0\}, & n\text{ even, or } n\text{ odd and }z>q.
+ \end{cases}
+ \label{eq:split}
+\end{equation}
+For even $n$, $m=0$ is a computational placeholder: no job is split. An unavailable positive split category is discarded by the feasibility filter later.
+
+The convention in \eqref{eq:split} is not implied by balance minimization. For example, with values $(0,0,160)$, splitting the positive job would balance service value exactly; the stipulated rule instead splits a zero. This changes the feasible set and therefore must be stated rather than inferred.
+
+\section{Reducing the search to counts}
+Write $L$ and $H$ for the numbers of low- and high-value jobs. They satisfy $L+H+z=n$. After choosing a split value $m\in M$, let
+\begin{itemize}
+\item $u$ denote the number of \emph{whole high-value} jobs assigned to the commissionable side;
+\item $v$ denote the number of \emph{whole low-value} jobs assigned to that side.
+\end{itemize}
+The remaining full positions require
+\begin{equation}
+ u+v=p,\qquad v=p-u,\qquad u\in\{0,1,\ldots,p\}.
+ \label{eq:uv}
+\end{equation}
+Rather than permuting $n$ individual jobs, the method considers the admissible counts $u$ and $v$. At most two split categories are possible, so there are initially
+\begin{equation}
+ N=|M|(p+1)\leq 2(p+1)
+ \label{eq:candidates}
+\end{equation}
+candidate rows. Some of these cannot be realized because there are not enough jobs in a value class. Selecting $m$ removes one corresponding positive job from the remaining pool:
+\begin{equation}
+ H_m=H-\mathbf{1}\{m=h\},\qquad
+ L_m=L-\mathbf{1}\{m=\ell\}.
+\end{equation}
+A count combination is feasible precisely when
+\begin{equation}
+ 0\leq u\leq H_m,\qquad 0\leq v\leq L_m.
+ \label{eq:feasible}
+\end{equation}
+
+For each feasible triple $(u,v,m)$, the two service-value totals are
+\begin{align}
+ T(u,v,m)&=uh+v\ell+\frac{m}{2},\\
+ C(u,v,m)&=(H_m-u)h+(L_m-v)\ell+\frac{m}{2}.
+ \label{eq:TC}
+\end{align}
+The model conserves positive service value: $T+C=Hh+L\ell$. The balancing objective is the absolute difference
+\begin{equation}
+ D(u,v,m)=|T-C|=|2T-(Hh+L\ell)|.
+ \label{eq:D}
+\end{equation}
+With $r(0)=0$, $r(\ell)=r_\ell$, and $r(h)=r_h$, commission for the candidate is
+\begin{equation}
+ R(u,v,m)=u r_h+v r_\ell+\frac{r(m)}{2}.
+ \label{eq:R}
+\end{equation}
+
+\section{The choice rule}
+Let $\mathcal F$ be the triples satisfying the position counts, the split convention, and the available-category constraints. The chosen candidate is
+\begin{equation}
+ (u^*,v^*,m^*)\in\operatorname*{arg\,min}_{(u,v,m)\in\mathcal F}^{\mathrm{lex}}
+ \bigl(D(u,v,m),\,-T(u,v,m),\,-R(u,v,m)\bigr).
+ \label{eq:lex}
+\end{equation}
+This notation means: minimize imbalance first; among candidates with identical imbalance, favour the larger commissionable-side value; and use commission to settle any remaining tie. Prioritizing whole zero-value positions has already been imposed in constructing $\mathcal F$. After choosing the candidate, the daily payable pool is $E R(u^*,v^*,m^*)$.
+
+\begin{proposition}
+Under the assumptions of \eqref{eq:values}--\eqref{eq:split}, searching the feasible category counts in \eqref{eq:uv}--\eqref{eq:feasible} is sufficient to identify the lexicographically preferred allocation.
+\end{proposition}
+\begin{proof}[Reason]
+Two allocations with the same split category and the same numbers of low- and high-value jobs on the commissionable side have the same $T$, $C$, and $R$. The identity of individual jobs within a category does not affect these values. Conversely, the count loop enumerates every integer $u$ from $0$ to $p$ for every permitted split value, and \eqref{eq:feasible} removes exactly those count choices that cannot be constructed from the available jobs. It therefore retains every financially distinct feasible outcome. Ranking those outcomes by \eqref{eq:lex} gives the same optimal objective tuple as an exhaustive job-level search.
+\end{proof}
+
+Because the compressed search generates $O(n)$ count rows, simple filtering costs $O(n)$ and comparison-based sorting costs at most $O(n\log n)$ for candidate selection. This does not describe the cost of reading and grouping a full spreadsheet, nor does it extend unchanged to additional value classes.
+
+\section{Worked example}
+Use five synthetic jobs with service values
+\begin{equation*}
+ (160,320,320,320,160),\qquad r_\ell=7,\quad r_h=13.
+\end{equation*}
+Suppose three jobs pass QA. Then $n=5$, $q=2$, $z=0$, $p=2$, $L=2$, and $H=3$. The two possible split values generate six count rows; five remain feasible.
+
+\begin{table}[htbp]
+\centering
+\caption{Feasible count allocations for the five-job example}
+\label{tab:example}
+\small
+\setlength{\tabcolsep}{7pt}
+\begin{tabular}{rrrrrrr}
+\toprule
+Split $m$ & $u$ & $v$ & $T$ & $C$ & $D$ & $R$ \\
+\midrule
+160 & 1 & 1 & 560 & 720 & 160 & 23.50 \\
+160 & 2 & 0 & 720 & 560 & 160 & 29.50 \\
+320 & 0 & 2 & 480 & 800 & 320 & 20.50 \\
+\textbf{320} & \textbf{1} & \textbf{1} & \textbf{640} & \textbf{640} & \textbf{0} & \textbf{26.50} \\
+320 & 2 & 0 & 800 & 480 & 320 & 32.50 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The preferred candidate splits a 320-value job and assigns one whole job from each positive category to the commissionable side. Both sides receive value 640, so $D=0$. The payable pool is $13+7+13/2=26.50$.
+
+The final row of Table~\ref{tab:example} would pay 32.50, but has an imbalance of 320. Choosing it would reverse the model's stated priority order. This is the substantive reason for the lexicographic rule rather than a single objective to maximize payout.
+
+\section{Spreadsheet implementation}
+The original implementation approach uses Excel 365 dynamic-array functions. Two tables are assumed:
+\begin{itemize}
+  \item \texttt{ServiceJobs}: \texttt{Date}, \texttt{Technician}, \texttt{QA Pass (Y/N)}, \texttt{Service Value};
+  \item \texttt{CommissionRates}: \texttt{Service Value}, \texttt{Commission}, with exactly two positive-value rows.
+\end{itemize}
+
+For each date, \texttt{LET} names the intermediate variables, \texttt{SEQUENCE} generates candidate rows, \texttt{FILTER} removes infeasible counts, and \texttt{SORTBY} applies the order $(D,-T,-R)$. QA eligibility is evaluated independently. The resulting pool is divided equally among distinct technician names for that date; a monthly summary then aggregates displayed daily amounts.
+
+The compact selection block below makes the mathematical calculation visible. The longer daily/monthly spreadsheet formulas, including grouping names and dates, are collected in Appendix~\ref{app:excel} so that the exposition is not interrupted by implementation details.
+
+\begin{lstlisting}[style=excel]
+candidateTable,FILTER(
+  HSTACK(ABS(techValue-businessValue),
+    techValue,candidatePayout),isFeasible),
+rankedCandidates,SORTBY(
+  candidateTable,
+  CHOOSECOLS(candidateTable,1), 1,
+  CHOOSECOLS(candidateTable,2),-1,
+  CHOOSECOLS(candidateTable,3),-1),
+dailyPool,IF(passCount<jobCount/2,0,
+  INDEX(rankedCandidates,1,3))
+\end{lstlisting}
+
+This is a specification and an illustrative formula for a modern Excel environment, not a claim that an operational workbook has been tested end-to-end. Inputs must be clean: valid dates, supported service values, standardized names, and a nonempty eligible roster. Broad error handling with \texttt{IFERROR} can conceal invalid inputs during development; it should be removed when diagnosing errors.
+
+\section{Verification and boundaries}
+The mathematical count search was checked against independent job-level enumeration for all
+\begin{equation*}
+ \sum_{n=1}^{8}3^n=9{,}840
+\end{equation*}
+ordered job-value sequences of lengths 1 through 8 drawn from $\{0,160,320\}$, using the stated zero-split convention. The objective tuple matched in every case. The accompanying Python reference package contains ten passing unit tests, including this exhaustive comparison and cases covering ties, zero-value priority, QA eligibility, and equal distribution. These tests address the restricted model; they are not evidence of financial impact, business adoption, or successful spreadsheet deployment.
+
+Several boundaries are worth stating plainly:
+\begin{itemize}
+  \item \textbf{Two positive categories.} With three or more positive values, one free count $u$ is no longer sufficient. The search must be generalized rather than extended by merely adding rate-table rows.
+  \item \textbf{Category interchangeability.} Identity, time, technician-specific contributions, and interactions between jobs do not affect the objective in this model. They may matter in a real allocation problem.
+  \item \textbf{Policy, not universal fairness.} Giving zeros priority and splitting a remaining zero are externally stated rules. The numerical balance objective does not justify them on its own.
+  \item \textbf{Separate payment eligibility.} Failing the QA test sets payment to zero but does not change the computed allocation.
+  \item \textbf{Rounding and auditability.} Equal shares need not be whole cents. The spreadsheet illustration sums daily rounded shares; a production payment system would require an explicit rule for reconciling residual cents.
+\end{itemize}
+
+What the count compression offers is a transparent way to enforce a particular policy and inspect the trade-offs it creates. Its validity comes from the restricted feasible set and priority structure, not from spreadsheet sorting alone.
+
+\appendix
+\section{Excel 365 implementation detail}\label{app:excel}
+The formulas below reproduce the daily allocation-and-distribution structure for the synthetic example. They use \texttt{ServiceJobs} and \texttt{CommissionRates} as named Excel tables. They assume the two rate values are distinct and positive, and that each job value is zero or one of those values. The daily summary should be placed in a blank spill range.
+
+\subsection{Daily allocation and per-technician share}
+\begin{lstlisting}[style=excel,basicstyle=\ttfamily\scriptsize]
+=IFERROR(
+ LET(
+  rawDates,ServiceJobs[Date],
+  rawNames,TRIM(ServiceJobs[Technician]&""),
+  rawQA,ServiceJobs[QA Pass (Y/N)],
+  rawValues,IFERROR(--ServiceJobs[Service Value],0),
+  rateValues,--CommissionRates[Service Value],
+  rateAmounts,--CommissionRates[Commission],
+  valueLow,MIN(rateValues),
+  valueHigh,MAX(rateValues),
+  rateLow,XLOOKUP(valueLow,rateValues,rateAmounts,0),
+  rateHigh,XLOOKUP(valueHigh,rateValues,rateAmounts,0),
+
+  dayList,SORT(UNIQUE(FILTER(rawDates,
+     (rawDates>0)*(rawNames<>"")))),
+  personPairs,DROP(
+   REDUCE(HSTACK(0,""),dayList,
+    LAMBDA(acc,oneDate,
+     LET(
+      dayText,TEXTJOIN("/",TRUE,
+       FILTER(rawNames,(rawDates=oneDate)*(rawNames<>""))),
+      roster,SORT(UNIQUE(TRIM(
+       TOCOL(TEXTSPLIT(dayText,"/",,TRUE))))),
+      VSTACK(acc,HSTACK(IF(roster<>"",oneDate),roster))
+     )
+    )
+   ),1
+  ),
+  dailyDates,CHOOSECOLS(personPairs,1),
+  dailyNames,CHOOSECOLS(personPairs,2),
+
+  dailyShares,MAP(dailyDates,
+   LAMBDA(oneDate,
+    LET(
+     dayValues,FILTER(rawValues,rawDates=oneDate),
+     dayQA,FILTER(rawQA,rawDates=oneDate),
+     jobCount,ROWS(dayValues),
+     passCount,SUM(--(LOWER(TRIM(dayQA&""))="y")),
+     halfSlots,QUOTIENT(jobCount,2),
+     zeroCount,SUM(--(dayValues=0)),
+     lowCount,SUM(--(dayValues=valueLow)),
+     highCount,SUM(--(dayValues=valueHigh)),
+     fullZeroSlots,MIN(zeroCount,halfSlots),
+     positiveSlots,halfSlots-fullZeroSlots,
+
+     splitIsPositive,AND(MOD(jobCount,2)=1,
+       zeroCount<=halfSlots),
+     medianChoices,IF(splitIsPositive,
+       VSTACK(valueLow,valueHigh),0),
+     optionsPerSplit,positiveSlots+1,
+     candidateIndex,SEQUENCE(
+       ROWS(medianChoices)*optionsPerSplit),
+     chosenMedian,INDEX(medianChoices,
+       ROUNDUP(candidateIndex/optionsPerSplit,0)),
+     highTaken,MOD(candidateIndex-1,optionsPerSplit),
+     lowTaken,positiveSlots-highTaken,
+
+     remainingHigh,highCount-
+       IF(chosenMedian=valueHigh,1,0),
+     remainingLow,lowCount-
+       IF(chosenMedian=valueLow,1,0),
+     isFeasible,(highTaken<=remainingHigh)*
+       (lowTaken<=remainingLow),
+     techValue,highTaken*valueHigh+
+       lowTaken*valueLow+chosenMedian/2,
+     businessValue,(remainingHigh-highTaken)*valueHigh+
+       (remainingLow-lowTaken)*valueLow+chosenMedian/2,
+     candidatePayout,highTaken*rateHigh+
+       lowTaken*rateLow+
+       IF(chosenMedian=valueHigh,rateHigh/2,
+        IF(chosenMedian=valueLow,rateLow/2,0)),
+
+     candidateTable,FILTER(
+       HSTACK(ABS(techValue-businessValue),
+        techValue,candidatePayout),isFeasible),
+     rankedCandidates,SORTBY(candidateTable,
+       CHOOSECOLS(candidateTable,1), 1,
+       CHOOSECOLS(candidateTable,2),-1,
+       CHOOSECOLS(candidateTable,3),-1),
+     dailyPool,IF(passCount<jobCount/2,0,
+       INDEX(rankedCandidates,1,3)),
+     uniqueTechCount,COUNTIF(dailyDates,oneDate),
+     dailyPool/uniqueTechCount
+    )
+   )
+  ),
+  HSTACK(dailyDates,dailyNames,dailyShares)
+ ),
+ ""
+)
+\end{lstlisting}
+
+\subsection{Monthly totals}
+Assuming that the daily spill range begins at \texttt{J11}, the following produces a monthly per-person aggregation. The convention rounds each daily share to two decimals before adding them.
+\begin{lstlisting}[style=excel,basicstyle=\ttfamily\scriptsize]
+=IFERROR(
+ LET(
+  dailyOutput,J11#,
+  names,CHOOSECOLS(dailyOutput,2),
+  shares,CHOOSECOLS(dailyOutput,3),
+  roster,SORT(UNIQUE(FILTER(names,names<>""))),
+  totals,MAP(roster,
+   LAMBDA(person,
+    ROUND(SUM(ROUND(FILTER(shares,names=person),2)),2)
+   )
+  ),
+  HSTACK(roster,totals)
+ ),
+ ""
+)
+\end{lstlisting}
+
+\end{document}

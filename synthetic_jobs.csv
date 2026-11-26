@@ -1,0 +1,6 @@
+Date,Job ID,Technician,QA Pass (Y/N),Service Value
+2026-09-01,J001,Alex,Y,160
+2026-09-01,J002,Jordan,Y,320
+2026-09-01,J003,Alex / Jordan,Y,320
+2026-09-01,J004,Jordan,N,320
+2026-09-01,J005,Alex,N,160
